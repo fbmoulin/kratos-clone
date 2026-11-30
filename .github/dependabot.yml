@@ -1,4 +1,4 @@
-# Dependabot config — monthly grouped updates.
+# Dependabot config — quarterly grouped updates, production only.
 # Grouped updates reduce review noise (one PR per ecosystem instead of one
 # PR per package). Security updates are a separate group so they can be
 # fast-tracked.
@@ -24,24 +24,27 @@
 # exactly this, and dependabot-core#2883 ("ignore a specific manifest") has been open
 # since 2023 — there is no file-level ignore, and `linguist-generated` has no effect.
 #
-# ⛔ And do NOT add an `ignore:` rule to silence it either. GitHub's options reference
-# marks `ignore` as also suppressing SECURITY updates where no `target-branch` is set,
-# which is the case here — so ignoring pydantic-core would create a permanent, silent
-# CVE blind spot in a Rust-backed validation core. Deleting the file removes the cause
-# instead of muting the symptom.
+# ⛔ And do NOT add an `ignore:` rule to silence a specific package either. A bare
+# `ignore` without `update-types` can also suppress SECURITY updates where no
+# `target-branch` is set, which is the case here — so ignoring pydantic-core would
+# create a permanent, silent CVE blind spot in a Rust-backed validation core.
+# Deleting the file removes the cause instead of muting the symptom. The wildcard
+# rule below only ignores `version-update:semver-major` (version updates).
 version: 2
 updates:
   - package-ecosystem: "uv"
     directory: "/"
     schedule:
-      interval: "monthly"
-    open-pull-requests-limit: 5
+      interval: "quarterly"
+    open-pull-requests-limit: 2
+    allow:
+      - dependency-type: "production"
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       production-dependencies:
         dependency-type: "production"
-        update-types: ["minor", "patch"]
-      development-dependencies:
-        dependency-type: "development"
         update-types: ["minor", "patch"]
       security:
         applies-to: "security-updates"
@@ -52,8 +55,11 @@ updates:
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "monthly"
-    open-pull-requests-limit: 3
+      interval: "quarterly"
+    open-pull-requests-limit: 1
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       actions:
         patterns: ["*"]
