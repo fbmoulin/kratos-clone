@@ -7,6 +7,7 @@ FROM python:3.12-slim-bookworm
 RUN apt-get update && apt-get install -y \
     wget \
     gnupg \
+    libatomic1 \
     && rm -rf /var/lib/apt/lists/*
 
 # Set working directory
