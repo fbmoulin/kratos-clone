@@ -5,8 +5,8 @@ Fork of [`asimov-academy/Website-Downloader`](https://github.com/asimov-academy/
 with substantial additions on top of the original Flask UI.
 
 > **Live:** https://website-downloader-lv5o.onrender.com (Render free tier,
-> deployed 2026-09-26; `OPENAI_API_KEY` configured same day, so
-> `/personalize` is fully functional).
+> deployed 2026-09-26; `OPENAI_API_KEY` configured same day). The
+> personalizer is private: closed (404) unless `PERSONALIZE_ACCESS_TOKEN` is set.
 >
 > **Status (2026-09-26):** All 9 phases shipped. **358 tests passing**, 3 skipped
 > (live OpenAI gated by `RUN_OPENAI_LIVE=1`). mypy strict on every source file
@@ -102,6 +102,8 @@ Server-side (`app.py`):
 | `PERSONALIZE_STRUCTURE_RATE_LIMIT` | `5 per minute` | Per-IP cap on `/api/personalize/structure` |
 | `PERSONALIZE_RUN_RATE_LIMIT` | `2 per minute` | Per-IP cap on `/api/personalize/run` |
 | `OPENAI_API_KEY` | (required for personalize) | Loaded via `python-dotenv` from `.env` |
+| `PERSONALIZE_ACCESS_TOKEN` | (unset = personalizer closed) | Access secret for `/personalize`, `/api/personalize/{structure,run}`, `/api/personalize/screenshot/...` and `/personalize/preview/...`. Unset or empty: those routes answer 404 and `/` hides the personalizer card. Set: they need `Authorization: Bearer <secret>` or the `pz_sessao` cookie from `POST /personalize/entrar` (12 h, HMAC-signed, never the secret itself); otherwise 401. Never in the URL. |
+| `PERSONALIZE_MAX_USD` | `0.50` | Per-run OpenAI budget cap for `/api/personalize/run` (float; invalid or non-positive falls back to `0.50`) |
 
 ### Generate a design system from a capture
 ```bash

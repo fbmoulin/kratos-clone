@@ -494,6 +494,7 @@
             ✅ Download pronto! <a href="#" id="downloadLink">Clique aqui se não iniciou automaticamente</a>
         </div>
 
+        {% if personalize_enabled %}
         <div class="secondary-cta" id="personalize-cta">
             <span class="secondary-cta__badge">BETA</span>
             <a href="/personalize" class="secondary-cta__link" aria-label="Personalize um capture existente com a sua marca via IA">
@@ -501,6 +502,7 @@
                 <span class="secondary-cta__arrow" aria-hidden="true">→</span>
             </a>
         </div>
+        {% endif %}
         </section>
     </main>
     </div>

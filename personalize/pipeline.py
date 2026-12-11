@@ -19,6 +19,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
+import os
 from pathlib import Path
 from typing import Any
 
@@ -35,6 +37,24 @@ INVENTORY_FILENAME = "_inventory.json"
 SOURCE_HTML_FILENAME = "index.html"
 OUTPUT_HTML_FILENAME = "personalized.html"
 
+MAX_USD_ENV = "PERSONALIZE_MAX_USD"
+DEFAULT_RUN_MAX_USD = 0.50
+
+
+def run_max_usd_from_env() -> float:
+    """Per-run budget cap for the web /run route; invalid or non-positive values use the default."""
+    raw = os.environ.get(MAX_USD_ENV, "").strip()
+    if not raw:
+        return DEFAULT_RUN_MAX_USD
+    try:
+        value = float(raw)
+    except ValueError:
+        value = math.nan
+    if not math.isfinite(value) or value <= 0:
+        log.warning("personalize_max_usd_invalid", fallback=DEFAULT_RUN_MAX_USD)
+        return DEFAULT_RUN_MAX_USD
+    return value
+
 
 async def arun_pipeline(
     html_dir: Path,
@@ -44,6 +64,7 @@ async def arun_pipeline(
     client: OpenAIBrandClient | None = None,
     dry_run: bool = False,
     structured_brief_override: dict[str, Any] | None = None,
+    max_budget_usd: float | None = None,
 ) -> Path | None:
     """Async pipeline core. Use this from FastAPI / Starlette / any async caller.
 
@@ -80,7 +101,12 @@ async def arun_pipeline(
         return None
 
     if client is None:
-        client = OpenAIBrandClient()
+        # max_budget_usd only applies to the client built here; an injected client keeps its own cap.
+        client = (
+            OpenAIBrandClient()
+            if max_budget_usd is None
+            else OpenAIBrandClient(max_budget_usd=max_budget_usd)
+        )
 
     # Step 2 — structure the brief.
     if structured_brief_override is not None:
@@ -128,6 +154,7 @@ def run_pipeline(
     client: OpenAIBrandClient | None = None,
     dry_run: bool = False,
     structured_brief_override: dict[str, Any] | None = None,
+    max_budget_usd: float | None = None,
 ) -> Path | None:
     """Sync wrapper around :func:`arun_pipeline`.
 
@@ -154,5 +181,6 @@ def run_pipeline(
             client=client,
             dry_run=dry_run,
             structured_brief_override=structured_brief_override,
+            max_budget_usd=max_budget_usd,
         )
     )

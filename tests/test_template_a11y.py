@@ -12,6 +12,12 @@ What's intentionally NOT tested here:
 
 from __future__ import annotations
 
+import pytest
+
+# The personalizer is closed by default (SPEC-KC-ACESSO-001); these tests check the
+# templates as served once the gate is open and the client is authorized.
+pytestmark = pytest.mark.usefixtures("personalize_auth")
+
 # ── / (Website Downloader) ───────────────────────────────────────────────────
 
 

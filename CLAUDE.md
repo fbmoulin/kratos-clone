@@ -172,8 +172,26 @@ logs: `proxy_fix_enabled x_for=1 x_proto=1`), **`OPENAI_API_KEY`** (added
 2026-09-26 same session, via `mcp__Render__update_environment_variables`
 after Felipe explicitly chose to paste it into chat rather than use the
 dashboard — merged, not replaced, so it didn't clobber the other three).
-`/personalize` and `/api/personalize/*` are live now. Never echo the key
-value back in a session transcript or commit it anywhere in this repo.
+Never echo the key value back in a session transcript or commit it anywhere
+in this repo.
+
+**Personalizer access gate (SPEC-KC-ACESSO-001, `personalize/acesso.py`).**
+Two more env vars, values never in this repo:
+- `PERSONALIZE_ACCESS_TOKEN` — the access secret. **Unset or empty ⇒ the
+  personalizer is closed**: `/personalize`, `/api/personalize/structure`,
+  `/api/personalize/run`, `/api/personalize/screenshot/...` and
+  `/personalize/preview/...` answer 404 and `/`
+  hides the personalizer card. Set ⇒ those routes need
+  `Authorization: Bearer <secret>` or the `pz_sessao` cookie issued by
+  `POST /personalize/entrar` (5/min/IP); anything else gets 401 (the page
+  shows a password form). The cookie is `<expires_epoch>.<hmac_sha256>` keyed
+  by the secret (12 h, HttpOnly, Secure, SameSite=Strict), so rotating the
+  secret ends every session. The secret is never read from the query string.
+- `PERSONALIZE_MAX_USD` — per-run OpenAI budget cap for `/api/personalize/run`
+  (float, default `0.50`; invalid or non-positive falls back to the default).
+
+Until `PERSONALIZE_ACCESS_TOKEN` is set on the Render service, production
+serves the personalizer as closed (404) — the intended default.
 
 **Known quirk: an env-var-only update can wedge a deploy on the free
 tier.** Setting `OPENAI_API_KEY` triggered an automatic redeploy
@@ -251,9 +269,15 @@ RUN_OPENAI_LIVE=1 uv run pytest tests/integration -v -s
 Spent ~\$0.105 for the 2 included live tests. Default `pytest -q` skips them.
 
 ### Routes
-- `GET /personalize` — intake form
+All gated by `personalize.acesso.require_access` (404 when
+`PERSONALIZE_ACCESS_TOKEN` is unset, 401 without the secret).
+- `GET /personalize` — intake form (401 ⇒ password form)
+- `POST /personalize/entrar` — form field `segredo` → `pz_sessao` cookie, 5/min/IP
 - `POST /api/personalize/structure` — JSON brief → 5/min/IP
-- `POST /api/personalize/run` — multipart brief+logo → 2/min/IP, 5 MiB cap
+- `POST /api/personalize/run` — multipart brief+logo → 2/min/IP, 5 MiB cap,
+  budget `PERSONALIZE_MAX_USD`
+- `GET /personalize/preview/<dir>/<path>` — captured files for the preview iframe
+- `GET /api/personalize/screenshot/<dir>?which=before|after` — preview PNG
 
 ### Things to NOT do in `personalize/`
 - Don't generate synthetic faces for testimonials (EU AI Act Art. 50 + OpenAI usage policies). Use CSS gradient + initials.

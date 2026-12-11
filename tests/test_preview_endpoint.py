@@ -24,6 +24,7 @@ PNG_1x1 = bytes.fromhex(
 )
 
 
+@pytest.mark.usefixtures("personalize_auth")
 class TestPersonalizePreview:
     # --- Happy paths -------------------------------------------------------
 
@@ -135,6 +136,7 @@ class TestPersonalizePreview:
         assert "sandbox" in csp
 
 
+@pytest.mark.usefixtures("personalize_auth")
 class TestPersonalizeScreenshot:
     """Route-level tests for /api/personalize/screenshot/<html_dir>.
 
