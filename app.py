@@ -13,6 +13,7 @@ from typing import Any
 
 import structlog
 from flask import Flask, Response, jsonify, render_template, request, send_file
+from flask.typing import ResponseReturnValue
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 
@@ -20,6 +21,7 @@ from downloader import WebsiteDownloader, get_site_name, zip_directory
 
 # Structured logging — shared config (also used by `python -m kratos_clone`).
 from kratos_clone._logging import configure_logging
+from personalize import acesso
 
 configure_logging()
 
@@ -293,7 +295,7 @@ def create_app(start_janitor: bool = True, run_boot_cleanup: bool = True) -> Fla
 
 @app.route("/")
 def index() -> str:
-    return render_template("index.html")
+    return render_template("index.html", personalize_enabled=acesso.is_enabled())
 
 
 # Sources for the running build's commit SHA, in priority order. Each is backed by a
@@ -675,13 +677,25 @@ _PERSONALIZE_LOGO_MAX_BYTES = 2 * 1024 * 1024
 
 
 @app.route("/personalize")
+@acesso.require_access(page=True)
 def personalize_page() -> str:
-    """Render the Phase 4 intake form. No auth, mirrors the legacy / route."""
+    """Render the Phase 4 intake form (gated by personalize.acesso)."""
     return render_template("personalize.html")
 
 
+@app.route("/personalize/entrar", methods=["POST"])
+@limiter.limit("5 per minute", exempt_when=lambda: not acesso.is_enabled())
+def personalize_login() -> ResponseReturnValue:
+    """Exchange the access secret for a session cookie (SPEC-KC-ACESSO-001 R3/R5)."""
+    return acesso.login()
+
+
 @app.route("/api/personalize/structure", methods=["POST"])
-@limiter.limit(os.getenv("PERSONALIZE_STRUCTURE_RATE_LIMIT", "5 per minute"))
+@limiter.limit(
+    os.getenv("PERSONALIZE_STRUCTURE_RATE_LIMIT", "5 per minute"),
+    exempt_when=lambda: not acesso.is_enabled(),
+)
+@acesso.require_access()
 def personalize_structure() -> tuple[Response, int]:
     """Step 2 — structure a free-form brief into fields via gpt-5-mini."""
     ctype = (request.content_type or "").split(";", 1)[0].strip().lower()
@@ -711,7 +725,11 @@ def personalize_structure() -> tuple[Response, int]:
 
 
 @app.route("/api/personalize/run", methods=["POST"])
-@limiter.limit(os.getenv("PERSONALIZE_RUN_RATE_LIMIT", "2 per minute"))
+@limiter.limit(
+    os.getenv("PERSONALIZE_RUN_RATE_LIMIT", "2 per minute"),
+    exempt_when=lambda: not acesso.is_enabled(),
+)
+@acesso.require_access()
 def personalize_run() -> tuple[Response, int]:
     """Steps 4–8 — apply personalization to a captured site."""
     if (request.content_length or 0) > _PERSONALIZE_RUN_MAX_BYTES:
@@ -743,7 +761,7 @@ def personalize_run() -> tuple[Response, int]:
         return jsonify({"error": "html_dir invalid or outside downloads/"}), 400
 
     from personalize.openai_client import BudgetExceededError
-    from personalize.pipeline import run_pipeline
+    from personalize.pipeline import run_max_usd_from_env, run_pipeline
 
     try:
         out_path = run_pipeline(
@@ -751,6 +769,7 @@ def personalize_run() -> tuple[Response, int]:
             raw_brief="",  # not used when override provided
             logo_bytes=logo_bytes,
             structured_brief_override=brief,
+            max_budget_usd=run_max_usd_from_env(),
         )
     except FileNotFoundError as exc:
         return jsonify({"error": f"missing input: {exc}"}), 404
@@ -833,6 +852,7 @@ _PREVIEW_ALLOWED_EXTS = frozenset(
 
 
 @app.route("/personalize/preview/<html_dir>/<path:asset_path>", methods=["GET"])
+@acesso.require_access()
 def personalize_preview(html_dir: str, asset_path: str) -> Response | tuple[str, int]:
     """Serve a file from inside downloads/<html_dir>/ for iframe rendering.
 
@@ -927,6 +947,7 @@ async def _block_external(route: Any) -> None:
 
 
 @app.route("/api/personalize/screenshot/<html_dir>", methods=["GET"])
+@acesso.require_access()
 def personalize_screenshot(html_dir: str) -> Response | tuple[Response, int]:
     """Generate (or fetch cached) PNG screenshot of before|after HTML.
 

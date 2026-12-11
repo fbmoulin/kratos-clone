@@ -13,6 +13,10 @@ from PIL import Image
 
 FIXTURE_DIR = Path(__file__).parent / "fixtures"
 
+# Routes are closed by default (SPEC-KC-ACESSO-001); open the gate and authorize the
+# client so these tests keep checking the route behavior behind it.
+pytestmark = pytest.mark.usefixtures("personalize_auth")
+
 
 def _png_bytes() -> bytes:
     img = Image.new("RGB", (16, 16), "blue")

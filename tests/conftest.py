@@ -63,3 +63,16 @@ def tmp_capture_with_svg(tmp_capture, capture_root):
         '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'
     )
     return tmp_capture
+
+
+# Dummy value for tests only; production reads PERSONALIZE_ACCESS_TOKEN from the host env.
+PERSONALIZE_TEST_SECRET = "segredo-de-teste"
+
+
+@pytest.fixture
+def personalize_auth(monkeypatch, client):
+    """Open the personalize access gate (SPEC-KC-ACESSO-001) and authorize `client`
+    with the Bearer header, so route tests exercise the routes behind the gate."""
+    monkeypatch.setenv("PERSONALIZE_ACCESS_TOKEN", PERSONALIZE_TEST_SECRET)
+    client.environ_base["HTTP_AUTHORIZATION"] = f"Bearer {PERSONALIZE_TEST_SECRET}"
+    return PERSONALIZE_TEST_SECRET

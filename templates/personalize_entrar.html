@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <title>Acesso restrito — Kratos Clone</title>
+    <style>
+        :root {
+            --ink-base: #0a0a14; --ink-elevated: #111120; --ink-border: #2a2a42;
+            --orange-core: #ff6b35; --orange-glow: rgba(255,107,53,0.22);
+            --text-primary: #f0eee8; --text-secondary: #a89f93; --color-error: #f87171;
+            --radius-md: 8px; --radius-lg: 12px;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 1.5rem;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background: var(--ink-base); color: var(--text-primary);
+        }
+        main {
+            width: 100%; max-width: 24rem; padding: 2rem; border-radius: var(--radius-lg);
+            background: var(--ink-elevated); border: 1px solid var(--ink-border);
+        }
+        h1 { margin: 0 0 0.5rem; font-size: 1.25rem; }
+        p { margin: 0 0 1.25rem; color: var(--text-secondary); font-size: 0.9rem; }
+        label { display: block; margin-bottom: 0.375rem; font-size: 0.875rem; }
+        input {
+            width: 100%; padding: 0.75rem; border-radius: var(--radius-md); font: inherit;
+            border: 1px solid var(--ink-border); background: var(--ink-base); color: var(--text-primary);
+        }
+        input:focus-visible { outline: none; border-color: var(--orange-core); box-shadow: 0 0 0 3px var(--orange-glow); }
+        button {
+            margin-top: 1rem; width: 100%; padding: 0.75rem; border: 0; border-radius: var(--radius-md);
+            background: var(--orange-core); color: var(--ink-base); font: inherit; font-weight: 600; cursor: pointer;
+        }
+        button:focus-visible { outline: 3px solid var(--orange-core); outline-offset: 2px; }
+        .error { color: var(--color-error); }
+        a { color: var(--text-secondary); }
+        .back { margin: 1.25rem 0 0; }
+    </style>
+</head>
+<body>
+<main>
+    <h1>Personalizador restrito</h1>
+    <p>Informe a senha de acesso para continuar.</p>
+    {% if error %}
+    <p class="error" role="alert">Senha incorreta.</p>
+    {% endif %}
+    <form method="post" action="/personalize/entrar">
+        <label for="segredo">Senha de acesso</label>
+        <input type="password" id="segredo" name="segredo" autocomplete="current-password" required autofocus>
+        <button type="submit">Entrar</button>
+    </form>
+    <p class="back"><a href="/">Voltar ao início</a></p>
+</main>
+</body>
+</html>
