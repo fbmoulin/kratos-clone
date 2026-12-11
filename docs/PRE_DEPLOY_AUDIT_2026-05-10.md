@@ -87,6 +87,8 @@ BOOT OK — 10 routes
 | N-8 | 🟢 MINOR  | `Procfile` is dead code under `env: docker` | `Procfile`, `render.yaml:4` | DEFERRED — harmless |
 | N-9 | 🟢 MINOR  | `downloader.py` excluded from CI bandit scope; 1 unannotated High finding (md5 used for non-security filename hashing) | `downloader.py:87`, `.github/workflows/ci.yml` bandit run | DEFERRED |
 
+> **Note (2026-12-11):** `docs/refresh-post-audit-2026-05-10`, cited above for M-1, M-2, N-1 and N-2, reached `main` via PR #25 (squash commit `01fc9bf`). The original branch history (tip `0be9d07`) is kept as the tag `arquivo/docs/refresh-post-audit-2026-05-10`.
+
 ---
 
 ## Detail per finding

@@ -290,6 +290,8 @@ Spent ~\$0.105 for the 2 included live tests. Default `pytest -q` skips them.
 - `main` is protected (squash/rebase merges only, requires CI green).
 - Create `feat/X` or `fix/X` or `docs/X` branches; PR-based workflow.
 - Felipe (admin) can `gh pr merge --admin` for emergencies — but the rule is PR + status checks for normal work.
+- Backups of old branches are **tags** `arquivo/<branch-name>`, not branches.
+- No document or workflow cites a branch as the source of a file: cite the commit **SHA** or copy the file into the repo.
 
 ### Commits
 - **Sole-author by Felipe.** NEVER add `Co-Authored-By: Claude...` trailers.
