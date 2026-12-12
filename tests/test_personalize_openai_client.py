@@ -7,15 +7,20 @@ All tests use mocked OpenAI clients; no network calls. Live E2E lives at
 
 from __future__ import annotations
 
+import base64
+import inspect
 import io
 import json
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from openai.resources.images import AsyncImages
 from PIL import Image
 
 from personalize.openai_client import (
+    COST_IMAGE_MEDIUM,
     BudgetExceededError,
     OpenAIBrandClient,
 )
@@ -229,87 +234,146 @@ class TestPersonalize:
 
 # --- generate_images_parallel ---------------------------------------------
 
+_B64_FALSO = "iVBORw0KGgo="
+
+
+def _fiel_ao_sdk(metodo: Any) -> AsyncMock:
+    """AsyncMock que confere cada chamada contra a assinatura REAL do SDK instalado.
+
+    Um ``MagicMock`` solto aceita qualquer argumento nomeado; foi assim que
+    ``images.generate(input_images=...)`` passou verde no CI sem existir no SDK.
+    Aqui ``inspect.signature(...).bind`` levanta ``TypeError`` para qualquer
+    argumento que o método real não aceite, como aconteceria em produção.
+    """
+    assinatura = inspect.signature(metodo)
+    resposta = SimpleNamespace(data=[SimpleNamespace(b64_json=_B64_FALSO)])
+
+    async def _chamar(*args: Any, **kwargs: Any) -> SimpleNamespace:
+        assinatura.bind(None, *args, **kwargs)  # None ocupa o lugar de ``self``
+        return resposta
+
+    return AsyncMock(side_effect=_chamar)
+
+
+def _async_client_fiel() -> SimpleNamespace:
+    """Cliente assíncrono falso com ``images.generate`` e ``images.edit`` do SDK real."""
+    return SimpleNamespace(
+        images=SimpleNamespace(
+            generate=_fiel_ao_sdk(AsyncImages.generate),
+            edit=_fiel_ao_sdk(AsyncImages.edit),
+        )
+    )
+
+
+def _plano(*imagens: tuple[str, str]) -> dict:
+    return {
+        "palette": {
+            "primary": "#000000",
+            "primary_hover": "#000000",
+            "primary_pressed": "#000000",
+            "accent_evidence": "x",
+        },
+        "patches": [],
+        "images": [{"slot_id": sid, "prompt": p} for sid, p in imagens],
+    }
+
+
+_SLOTS_DUAS_IMAGENS = _BASIC_SLOTS + [
+    {
+        "id": "image.feature.1",
+        "selector": "img.f1",
+        "type": "image",
+        "width": 800,
+        "height": 500,
+    }
+]
+
 
 class TestGenerateImages:
     @pytest.mark.asyncio
     async def test_returns_bytes_per_slot(self):
-        async_mock = MagicMock()
-        async_mock.images.generate = AsyncMock(
-            return_value=SimpleNamespace(data=[SimpleNamespace(b64_json="iVBORw0KGgo=")])
+        async_client = _async_client_fiel()
+        client = OpenAIBrandClient(openai_client=MagicMock(), async_openai_client=async_client)
+        out = await client.generate_images_parallel(
+            _plano(("image.hero", "abstract")), _BASIC_SLOTS
         )
-        client = OpenAIBrandClient(openai_client=MagicMock(), async_openai_client=async_mock)
-        plan = {
-            "palette": {
-                "primary": "#000000",
-                "primary_hover": "#000000",
-                "primary_pressed": "#000000",
-                "accent_evidence": "x",
-            },
-            "patches": [],
-            "images": [{"slot_id": "image.hero", "prompt": "abstract"}],
-        }
-        out = await client.generate_images_parallel(plan, _BASIC_SLOTS)
         assert "image.hero" in out
         assert isinstance(out["image.hero"], bytes)
+        async_client.images.edit.assert_not_awaited()
 
     @pytest.mark.asyncio
-    async def test_first_image_no_reference_rest_with_reference(self):
-        async_mock = MagicMock()
-        async_mock.images.generate = AsyncMock(
-            return_value=SimpleNamespace(data=[SimpleNamespace(b64_json="iVBORw0KGgo=")])
+    async def test_first_image_generate_rest_edit_with_reference(self):
+        async_client = _async_client_fiel()
+        client = OpenAIBrandClient(openai_client=MagicMock(), async_openai_client=async_client)
+        await client.generate_images_parallel(
+            _plano(("image.hero", "first"), ("image.feature.1", "second")),
+            _SLOTS_DUAS_IMAGENS,
         )
-        slots = _BASIC_SLOTS + [
-            {
-                "id": "image.feature.1",
-                "selector": "img.f1",
-                "type": "image",
-                "width": 800,
-                "height": 500,
-            }
-        ]
-        client = OpenAIBrandClient(openai_client=MagicMock(), async_openai_client=async_mock)
-        plan = {
-            "palette": {
-                "primary": "#000000",
-                "primary_hover": "#000000",
-                "primary_pressed": "#000000",
-                "accent_evidence": "x",
-            },
-            "patches": [],
-            "images": [
-                {"slot_id": "image.hero", "prompt": "first"},
-                {"slot_id": "image.feature.1", "prompt": "second"},
-            ],
-        }
-        await client.generate_images_parallel(plan, slots)
-        calls = async_mock.images.generate.await_args_list
-        assert len(calls) == 2
-        # First call: no input_images
-        assert "input_images" not in calls[0].kwargs
-        # Second call: input_images present (style ref)
-        assert "input_images" in calls[1].kwargs
+
+        # 1ª imagem: geração pura, sem imagem de entrada.
+        gerar = async_client.images.generate.await_args_list
+        assert len(gerar) == 1
+        assert "image" not in gerar[0].kwargs
+
+        # 2ª imagem em diante: rota de edição, com a 1ª imagem como referência.
+        editar = async_client.images.edit.await_args_list
+        assert len(editar) == 1
+        referencias = editar[0].kwargs["image"]
+        assert isinstance(referencias, list) and len(referencias) == 1
+        nome, conteudo, mime = referencias[0]
+        assert nome.endswith(".png")
+        assert mime == "image/png"
+        assert conteudo == base64.b64decode(_B64_FALSO)
+        assert editar[0].kwargs["prompt"].startswith("second.")
+        assert "style reference" in editar[0].kwargs["prompt"]
+        assert editar[0].kwargs["size"] == "800x500"
+
+    @pytest.mark.asyncio
+    async def test_spend_counts_every_image_including_edits(self):
+        async_client = _async_client_fiel()
+        client = OpenAIBrandClient(openai_client=MagicMock(), async_openai_client=async_client)
+        await client.generate_images_parallel(
+            _plano(("image.hero", "first"), ("image.feature.1", "second")),
+            _SLOTS_DUAS_IMAGENS,
+        )
+        assert client.spent_usd == pytest.approx(2 * COST_IMAGE_MEDIUM)
+
+    @pytest.mark.asyncio
+    async def test_fake_rejects_kwargs_the_real_sdk_rejects(self):
+        """Regressão: o falso tem de recusar o argumento inexistente que quebrou a 2ª imagem."""
+        async_client = _async_client_fiel()
+        with pytest.raises(TypeError, match="input_images"):
+            await async_client.images.generate(
+                prompt="x",
+                model="gpt-image-1",
+                input_images=[{"image": f"data:image/png;base64,{_B64_FALSO}"}],
+            )
 
     @pytest.mark.asyncio
     async def test_budget_guard_stops_before_overspend(self):
-        async_mock = MagicMock()
-        async_mock.images.generate = AsyncMock(
-            return_value=SimpleNamespace(data=[SimpleNamespace(b64_json="iVBORw0KGgo=")])
-        )
+        async_client = _async_client_fiel()
         client = OpenAIBrandClient(
             openai_client=MagicMock(),
-            async_openai_client=async_mock,
+            async_openai_client=async_client,
             max_budget_usd=0.05,
         )
-        plan = {
-            "palette": {
-                "primary": "#000000",
-                "primary_hover": "#000000",
-                "primary_pressed": "#000000",
-                "accent_evidence": "x",
-            },
-            "patches": [],
-            "images": [{"slot_id": "image.hero", "prompt": "x"}],
-        }
         with pytest.raises(BudgetExceededError):
-            await client.generate_images_parallel(plan, _BASIC_SLOTS)
-        async_mock.images.generate.assert_not_called()
+            await client.generate_images_parallel(_plano(("image.hero", "x")), _BASIC_SLOTS)
+        async_client.images.generate.assert_not_called()
+        async_client.images.edit.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_budget_guard_blocks_second_image_before_any_call(self):
+        async_client = _async_client_fiel()
+        client = OpenAIBrandClient(
+            openai_client=MagicMock(),
+            async_openai_client=async_client,
+            max_budget_usd=COST_IMAGE_MEDIUM * 1.5,
+        )
+        with pytest.raises(BudgetExceededError):
+            await client.generate_images_parallel(
+                _plano(("image.hero", "first"), ("image.feature.1", "second")),
+                _SLOTS_DUAS_IMAGENS,
+            )
+        async_client.images.generate.assert_not_called()
+        async_client.images.edit.assert_not_called()

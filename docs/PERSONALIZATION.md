@@ -220,6 +220,7 @@ The strict json_schema guarantees: every patch references a real slot_id, every 
 
 ```python
 import asyncio
+import base64
 from openai import AsyncOpenAI
 
 async_client = AsyncOpenAI()
@@ -236,9 +237,16 @@ async def gen_one(prompt: str, palette: dict, w: int, h: int, ref_image_b64: str
         "size": f"{w}x{h}",
         "quality": "medium",  # $0.07 vs $0.04 low / $0.17 high
     }
-    if ref_image_b64:  # subsequent images use the first as style reference
-        kwargs["input_images"] = [{"image": f"data:image/png;base64,{ref_image_b64}"}]
-    img_resp = await async_client.images.generate(**kwargs)
+    if not ref_image_b64:
+        img_resp = await async_client.images.generate(**kwargs)
+    else:
+        # images.generate has no image input in the SDK (closed signature, no
+        # **kwargs): an `input_images=` kwarg raises TypeError. Subsequent images
+        # go through images.edit, whose `image` takes a file or a list of files,
+        # with the first image as a style reference.
+        kwargs["prompt"] += " Use the attached image only as a style reference."
+        ref = ("referencia-estilo.png", base64.b64decode(ref_image_b64), "image/png")
+        img_resp = await async_client.images.edit(image=[ref], **kwargs)
     return img_resp.data[0].b64_json
 
 async def gen_all_images(plan: dict, slots: list):

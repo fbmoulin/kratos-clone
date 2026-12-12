@@ -354,9 +354,24 @@ class OpenAIBrandClient:
             "size": f"{width}x{height}",
             "quality": "medium",
         }
-        if style_reference_b64 is not None:
-            kwargs["input_images"] = [{"image": f"data:image/png;base64,{style_reference_b64}"}]
-        resp = await async_client.images.generate(**kwargs)
+        if style_reference_b64 is None:
+            resp = await async_client.images.generate(**kwargs)
+        else:
+            # images.generate não recebe imagem de entrada no SDK (assinatura fechada,
+            # sem **kwargs). A rota que aceita imagens de referência é images.edit, com
+            # `image` como arquivo ou lista de arquivos. O prompt deixa claro que a
+            # imagem anexada serve só de referência de estilo, não de base a editar.
+            kwargs["prompt"] = (
+                f"{full_prompt} Use the attached image only as a style reference "
+                "(palette, illustration style, lighting); create a new composition "
+                "for this prompt."
+            )
+            referencia = (
+                "referencia-estilo.png",
+                base64.b64decode(style_reference_b64),
+                "image/png",
+            )
+            resp = await async_client.images.edit(image=[referencia], **kwargs)
         b64: str = resp.data[0].b64_json
         return b64
 
