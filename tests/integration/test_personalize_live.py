@@ -100,3 +100,37 @@ def test_personalize_live_with_vision_no_image_gen():
         assert palette[key].startswith("#") and len(palette[key]) == 7
     assert client.spent_usd <= 0.50
     print(f"\nspent: ${client.spent_usd:.4f}; remaining: ${client.remaining_usd:.4f}")
+
+
+def test_generate_two_images_live():
+    """Two real gpt-image-1 calls: the 1st via images.generate, the 2nd via
+    images.edit with the 1st as style reference (SPEC-KC-001 KC-D4).
+
+    The only test that proves the API itself accepts the reference-image call
+    shape (the fake-server smoke test proves only what the SDK sends). Cost
+    projected at 2 x COST_IMAGE_MEDIUM = ~$0.14; capped at $0.20.
+    """
+    import asyncio
+
+    assert os.getenv("OPENAI_API_KEY", "").startswith("sk-"), (
+        "OPENAI_API_KEY not loaded — check .env"
+    )
+    slots = [
+        {"id": "image.hero", "type": "image", "width": 1024, "height": 1024},
+        {"id": "image.feature", "type": "image", "width": 1024, "height": 1024},
+    ]
+    plan = {
+        "palette": {"primary": "#3b82f6"},
+        "images": [
+            {"slot_id": "image.hero", "prompt": "a paper rocket over a laptop"},
+            {"slot_id": "image.feature", "prompt": "two people at a whiteboard"},
+        ],
+    }
+    client = OpenAIBrandClient(max_budget_usd=0.20)
+    images = asyncio.run(client.generate_images_parallel(plan, slots))
+
+    assert set(images) == {"image.hero", "image.feature"}
+    for data in images.values():
+        assert data[:4] == b"\x89PNG" or data[:3] == b"\xff\xd8\xff"
+    assert client.spent_usd <= 0.20
+    print(f"\nspent (projected): ${client.spent_usd:.4f}")
