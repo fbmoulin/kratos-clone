@@ -363,6 +363,19 @@ jobs:
       - name: App imports inside the image
         run: docker run --rm kratos-clone:ci python -c "import app; print('import ok')"
 
+      - name: System CA bundle + truststore usable inside the image
+        # openai 3.x pulls httpcore2, which verifies TLS through `truststore`, i.e. the
+        # OS certificate store, no longer certifi. python:3.12-slim-bookworm only gets
+        # ca-certificates transitively (wget/gnupg installed without
+        # --no-install-recommends). If a future Dockerfile trims that, every OpenAI
+        # call fails at the TLS handshake in production while every other job (runner
+        # venv, host CA store) stays green. SPEC-KC-001 R3.1.
+        run: |
+          docker run --rm kratos-clone:ci sh -c '
+            test -s /etc/ssl/certs/ca-certificates.crt &&
+            python -c "import ssl, truststore; ctx = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT); print(\"truststore ok\", truststore.__version__)"
+          '
+
       - name: gunicorn resolves on PATH
         # entrypoint.sh calls bare `gunicorn`. That move has now HAPPENED: the image
         # installs into /app/.venv via `uv sync`, so gunicorn only resolves because the
